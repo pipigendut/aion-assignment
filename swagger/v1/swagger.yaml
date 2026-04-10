@@ -1,0 +1,117 @@
+---
+openapi: 3.0.1
+info:
+  title: Aion Assignment API
+  version: v1
+  description: API for ingesting documents and querying them using RAG.
+servers:
+- url: http://localhost:3000
+  description: Local development server
+paths:
+  /documents:
+    get:
+      summary: List all documents
+      tags:
+      - Documents
+      responses:
+        '200':
+          description: A list of documents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Document'
+    post:
+      summary: Upload a new document
+      tags:
+      - Documents
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: The PDF or TXT file to upload
+              required:
+              - file
+      responses:
+        '201':
+          description: Document uploaded successfully
+        '422':
+          description: Invalid file or ingestion failed
+  /documents/{id}:
+    delete:
+      summary: Delete a document
+      tags:
+      - Documents
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Document deleted
+        '404':
+          description: Document not found
+  /query:
+    post:
+      summary: Ask a question
+      tags:
+      - Query
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                  example: What is the main topic of the document?
+              required:
+              - query
+      responses:
+        '200':
+          description: Query results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  query:
+                    type: string
+                  answer:
+                    type: string
+                  sources:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        document:
+                          type: string
+                        chunk_index:
+                          type: integer
+                        score:
+                          type: string
+components:
+  schemas:
+    Document:
+      type: object
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        source:
+          type: string
+        chunk_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time

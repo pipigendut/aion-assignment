@@ -9,28 +9,43 @@ class ChunkingService
   end
 
   def perform
-    words = @text.split(/\s+/)
+    # Find positions of all words (non-whitespace segments) to maintain structure
+    word_indices = []
+    @text.scan(/\S+/) do
+      word_indices << { 
+        start: Regexp.last_match.begin(0), 
+        end: Regexp.last_match.end(0) 
+      }
+    end
+
+    return [] if word_indices.empty?
+
     chunks = []
-    
-    start_index = 0
-    while start_index < words.length
-      end_index = [start_index + @chunk_size, words.length].min
-      chunk_words = words[start_index...end_index]
+    start_idx = 0
+
+    while start_idx < word_indices.length
+      # Find the end boundary for this chunk
+      end_idx = [start_idx + @chunk_size, word_indices.length].min
       
-      content = chunk_words.join(" ")
+      # Slice the original text from start of first word to end of last word
+      # this preserves all whitespace (newlines, tabs, multiple spaces) in between
+      char_start = word_indices[start_idx][:start]
+      char_end = word_indices[end_idx - 1][:end]
+      
+      content = @text[char_start...char_end].to_s
       cleaned_content = normalize_text(content)
       
       chunks << {
         content: content,
         cleaned_content: cleaned_content,
-        word_count: chunk_words.length
+        word_count: end_idx - start_idx
       }
       
       # Move forward by chunk_size - overlap
-      start_index += (@chunk_size - @overlap)
+      start_idx += (@chunk_size - @overlap)
       
-      # Break if we've reached the end and standard increment would go beyond
-      break if start_index >= words.length || chunk_words.length < @chunk_size
+      # Prevent infinite loops and stop if we've reached the end
+      break if start_idx >= word_indices.length || end_idx == word_indices.length
     end
     
     chunks

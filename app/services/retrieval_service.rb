@@ -42,39 +42,40 @@ class RetrievalService
     words = content.split(/\s+/)
     word_count = chunk.word_count || words.length
     
-    score = 0.0
+    match_score = 0.0
 
     # 1. Frequency & Importance Score
     keywords.each do |kw|
       count = words.count(kw)
       if count > 0
         # Frequency component
-        score += count
+        match_score += count
         
         # Importance component (longer words = higher weight)
-        score += (kw.length * 0.1)
+        match_score += (kw.length * 0.1)
       end
 
-      # 2. Partial Match (e.g. "learn" matches "learning")
-      # Only if not already matched exactly to avoid double counting
+      # 2. Partial Match
       if count == 0 && content.include?(kw)
-        score += 0.5
+        match_score += 0.5
       end
     end
 
     # 3. Phrase Matching (Strong Boost)
-    # Check if the full normalized query appearing as a phrase
     if content.include?(@cleaned_query)
-      score += 10.0
+      match_score += 10.0
     end
 
-    # 4. Positional Boost
-    # Earlier chunks in a document get a slight boost
-    score += (1.0 / (chunk.chunk_index + 1))
+    # CRITICAL: If no keywords or phrases matched, the score must be 0
+    # This prevents irrelevant the first chunks of documents from appearing by default
+    return 0.0 if match_score == 0.0
+
+    # 4. Positional Boost (Applied only if we have a match)
+    # Earlier chunks get a slight boost
+    match_score += (1.0 / (chunk.chunk_index + 1))
 
     # 5. Length Normalization
-    # Prevent long chunks from dominating by normalizing by sqrt of length
-    normalized_score = score / Math.sqrt([word_count, 1].max)
+    normalized_score = match_score / Math.sqrt([word_count, 1].max)
 
     normalized_score
   end

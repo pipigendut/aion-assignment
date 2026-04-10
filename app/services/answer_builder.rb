@@ -12,9 +12,8 @@ class AnswerBuilder
       }
     end
 
-    # Merge top chunks into a single readable paragraph
-    # We join them with a simple space, but could also attempt sentence-aware merging
-    combined_content = @retrieval_results.map { |r| r[:chunk].content.strip }.join(" ")
+    # Merge top chunks with clear separators for readability
+    combined_content = @retrieval_results.map { |r| r[:chunk].content.strip }.join("\n\n---\n\n")
     
     # Optionally highlight keywords (keeping it as per previous implementation but applying to combined)
     highlighted_content = highlight_keywords(combined_content)

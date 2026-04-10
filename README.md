@@ -1,13 +1,14 @@
-# Aion Assignment - Document Query System
+# Aion Assignment - Smarter Document Query System
 
-A simplified **Retrieval-Augmented Generation (RAG)** application built with Ruby on Rails. This system allows users to ingest documents (PDF, TXT), split them into searchable chunks, and query them using keyword matching to retrieve relevant information.
+A high-performance **Retrieval-Augmented Generation (RAG)** application built with Ruby on Rails. This system implements a sophisticated, multi-signal retrieval engine that works entirely offline—**zero-AI, zero-embeddings, and zero-external APIs required.**
 
-## 🚀 Features
+## 🚀 Unique Features
 
 - **Document Ingestion**: Support for `.pdf` and `.txt` files.
-- **Automated Chunking**: Documents are split into manageable text segments for better retrieval granularity.
-- **Keyword-based Retrieval**: Fast lookup of relevant document sections using term frequency scoring.
-- **Source Attribution**: Every answer includes references to the original document and chunk index.
+- **Smarter Retrieval Engine**: Uses a weighted scoring algorithm that considers keyword density, word importance, phrase proximity, and more.
+- **Hyphen-Aware Normalization**: Handles technical terms like `e-learning` or `fast-track` as single or split concepts for better accuracy.
+- **Length-Normalized Results**: Implements length-penalties to ensure small, focused chunks aren't drowned out by long, verbose ones.
+- **Interactive API Documentation**: Fully documented via Swagger (OpenAPI).
 
 ---
 
@@ -19,94 +20,65 @@ A simplified **Retrieval-Augmented Generation (RAG)** application built with Rub
 - **Rails 8.0.1**
 - **PostgreSQL 16+**
 
-### Configuration
+### Configuration & Running
 
-1. **Clone the repository**:
-   ```bash
-   git clone <repository-url>
-   cd aion-assignment
-   ```
-
-2. **Install dependencies**:
-   ```bash
-   bundle install
-   ```
-
-3. **Environment Setup**:
-   Copy the example environment file and update your database credentials:
-   ```bash
-   cp .env.example .env
-   # Edit .env with your PostgreSQL username and password
-   ```
-
-4. **Database Initialization**:
-   ```bash
-   rake db:create
-   rake db:migrate
-   ```
-
-### Running the Application
-
-Start the Rails server:
-```bash
-bin/rails server
-```
-The API will be available at `http://localhost:3000`.
+1. **Install Dependencies**: `bundle install`
+2. **Environment Setup**: `cp .env.example .env` (update your DB credentials)
+3. **Database Setup**: `rake db:prepare`
+4. **Start Server**: `bin/rails server`
 
 ### 📖 Interactive API Documentation
-Once the server is running, you can access the **Swagger UI** to test the API endpoints interactively:
-- URL: `http://localhost:3000/api-docs`
+Once the server is running, access the **Swagger UI** to test ingestion and queries interactively:
+- URL: [http://localhost:3000/api-docs](http://localhost:3000/api-docs)
 
 ---
 
 ## 🏗️ Core Architecture
 
-The system follows a modular service-oriented architecture:
+The system follows a clean, service-oriented architecture:
 
 ### 1. Ingestion (`IngestionService`)
-Coordinates the end-to-end process of reading a file, extracting text (using `pdf-reader` for PDFs), and initiating the chunking process.
+Coordinates file reading and text extraction. It supports multi-page PDFs (`pdf-reader`) and raw text files.
 
-### 2. Chunking (`ChunkingService`)
-Processes raw text into segments. Currently uses a word-count based strategy to ensure chunks are small enough for precise retrieval while maintaining some context.
+### 2. Smart Chunking (`ChunkingService`)
+Splits documents into 100–200 word segments. It applies normalization that:
+- Converts to lowercase.
+- Replaces hyphens with spaces.
+- Strips punctuation.
+- Tracks `word_count` for downstream scoring accuracy.
 
-### 3. Retrieval (`RetrievalService`)
-Implements a keyword-matching algorithm. It:
-- Normalizes the query and document text.
-- Filters out common "stopwords" (e.g., "the", "is", "at").
-- Scores chunks based on how many query keywords they contain.
-- Returns the top 3 most relevant matches.
+### 3. Advanced Retrieval (`RetrievalService`)
+The "brain" of the system. It calculates a relevance score for every chunk using these signals:
+- **Keyword Frequency**: Count of query keywords in the chunk.
+- **Keyword Importance**: Longer keywords get higher weights (technical terms vs. common words).
+- **Exact Phrase Matching**: Massive boost (10x) if the exact query phrase appears in the text.
+- **Partial Matching**: Detects word variations (e.g., "learn" in "learning").
+- **Positional Boost**: Slight priority given to content appearing earlier in a document.
+- **Length Normalization**: Scores are divided by $\sqrt{word\_count}$ to ensure fair competition between chunk sizes.
 
-### 4. Answer Construction (`AnswerBuilder`)
-Aggregates the retrieved chunks into a coherent response and highlights the matching keywords for better user visibility.
+### 4. Answer Paragraph Builder (`AnswerBuilder`)
+Retrieves the top 3 most relevant matches, merges them into a consolidated readable paragraph, and includes clickable source references.
 
 ---
 
 ## ⚖️ Trade-offs & Technical Choices
 
-### Keyword Matching vs. Semantic Search
-- **Choice**: Used a custom keyword frequency scoring algorithm instead of Vector Embeddings.
-- **Reasoning**: This eliminates the dependency on external LLM APIs (like OpenAI) or specialized vector databases (like pgvector), making the system zero-dependency and easy to run locally.
-- **Trade-off**: It cannot handle synonyms or "concept-based" queries (e.g., a query for "automobile" might miss a chunk that only uses the word "car").
+### Why no LLM?
+- **Choice**: Rule-based scoring over Vector Embeddings.
+- **Reasoning**: Guaranteed speed, 100% privacy, and zero operational cost. It is ideal for specific, deterministic search needs.
+- **Trade-off**: Lacks "conceptual" understanding (e.g., it won't know that "happy" is related to "glad" unless both words are in the text).
 
-### Simplified Chunking
-- **Choice**: Fixed-size chunking based on word count.
-- **Reasoning**: Simple to implement and prevents "context diluting" that happens with very large chunks.
-- **Trade-off**: Doesn't account for sentence or paragraph boundaries, which might occasionally split a thought in half.
-
-### Synchronous Processing
-- **Choice**: Processing ingestion and queries synchronously.
-- **Reasoning**: Sufficient for the current scale and simplifies the API flow.
-- **Trade-off**: For very large PDFs, the ingestion request might time out. In a production system, this would be moved to a background job (Sidekiq/SolidQueue).
+### Scoring vs. Manual Tuning
+- **Choice**: Hand-tuned weights (positional, phrase boost).
+- **Reasoning**: Allows for immediate adjustment of search behavior without retraining a model.
+- **Trade-off**: Requires empirical testing to find the "perfect" weights for a specific dataset.
 
 ---
 
 ## 📡 API Endpoints
 
-### Documents
-- `GET /documents`: List all ingested documents.
-- `POST /documents`: Upload a new document (`multipart/form-data` with a `file` field).
-- `DELETE /documents/:id`: Delete a document and its chunks.
-
-### Query
-- `POST /query`: Ask a question about the ingested documents.
-  - **Body**: `{ "query": "your question here" }`
+- `GET /documents`: List all ingested files.
+- `POST /documents`: Upload a file (`multipart/form-data` with `file` field).
+- `POST /query`: Query the knowledge base.
+  - Payload: `{ "query": "how do I setup the project?" }`
+- `DELETE /documents/:id`: Purge a file and its associated chunks.
